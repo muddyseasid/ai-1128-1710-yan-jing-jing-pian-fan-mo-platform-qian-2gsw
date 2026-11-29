@@ -7,6 +7,7 @@ const reasons = {
   requires_evidence:'读数待补查', budget_exhausted:'额度已满', area_limit:'片区额度已满', cohort_limit:'分类额度已满',
   unknown_or_sparse_cohort:'分类样本不足', insufficient_readings:'关键读数缺失', outlying_signals:'多项读数超出历史范围',
   local_baseline_better:'该类使用历史基线', baseline_better:'使用历史基线', holdout_too_small:'回验样本不足',
+  calibration_unproven:'量具校正证据不足',
 };
 const getReason = value => reasons[value] || (value?.startsWith('channel_exhausted') ? '专用渠道用满' : '按单据保护规则留置');
 const format = n => typeof n === 'number' ? new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2}).format(n) : '—';
@@ -80,6 +81,11 @@ async function select(key){
     pair(details, '单据修订', `R${data.evidence.revision}`);
     if(data.review.fallback) pair(details, '预测依据', getReason(data.review.fallback));
     for(const [label,value] of Object.entries(data.measurements)) pair(details, label, format(value));
+    if(data.gauge && data.gauge.bias){
+      pair(details, '量具校正', `${format(data.gauge.bias)} mm · ${data.gauge.proven ? `本区证据充分 · 样本 ${data.gauge.support}` : '本区证据不足 · 合用各片区'}`);
+      if(data.gauge.corrected_decenter != null && data.gauge.corrected_decenter !== data.gauge.raw_decenter)
+        pair(details, '校正后初检偏心/mm', format(data.gauge.corrected_decenter));
+    }
     for(const item of data.indicators) pair(details, item.label, `${format(item.value)}${item.uses_imputation ? ' · 含补值' : ''}`);
     const proof = ticket.operational_evidence;
     if(Object.keys(proof.quantities).length) pair(details, proof.name, Object.values(proof.quantities).map(format).join(' / '));
@@ -110,6 +116,43 @@ function stats(){
   $('evidence').replaceChildren(review);
 }
 
+function renderGauge(sheet){
+  const summary = node('dl');
+  pair(summary, '拟合样本', `${sheet.fit_samples} 组 · 合用偏差 ${format(sheet.pooled_bias)} mm`);
+  pair(summary, '回验窗隔离', `${sheet.excluded.holdout_quarantine || 0} 条`);
+  pair(summary, '晚到待新修订', `${sheet.excluded.late_revision || 0} 条`);
+  $('gauge-summary').replaceChildren(summary);
+  const areas = node('ul', null, 'gauge-list');
+  for(const row of sheet.areas){
+    const line = node('li');
+    const missing = row.missing ? ` · 标缺 ${row.missing}` : '';
+    line.append(node('span', `${row.area} · 样本 ${row.support}${missing}`),
+                node('small', `校正 ${format(row.bias)} mm`));
+    const state = row.proven ? ['proven', '本区证据充分'] : ['unproven', row.pooled ? '合用各片区证据' : `本区不足 · 合用后待补 ${sheet.min_support - row.support} 组`];
+    line.append(node('small', state[1], state[0]));
+    areas.append(line);
+  }
+  if(!sheet.areas.length) areas.append(node('li', '本班没有比对记录。', 'empty'));
+  $('gauge-areas').replaceChildren(...areas.childNodes);
+  const held = node('ul', null, 'gauge-list');
+  for(const item of sheet.held){
+    const line = node('li');
+    line.append(node('span', `${item.key} · ${item.area}`),
+                node('small', `初检偏心 ${format(item.raw_decenter)}→${format(item.corrected_decenter)} · 边厚余量 ${format(item.edge_mm)}`));
+    held.append(line);
+  }
+  if(!sheet.held.length) held.append(node('li', '本班没有因校正证据不足留置的整副。', 'empty'));
+  $('gauge-held').replaceChildren(...held.childNodes);
+}
+
+async function loadGauge(){
+  try {
+    renderGauge(await api('/api/gauge-calibration'));
+  } catch(error){
+    $('gauge-summary').replaceChildren(node('p', error.message));
+  }
+}
+
 async function refresh(budget){
   const sequence = ++requestCount;
   ++detailCount;
@@ -123,6 +166,7 @@ async function refresh(budget){
     $('message').textContent = `已按 ${preview.plan.budget} 额度计算`;
     stats();
     renderList();
+    loadGauge();
     const key = filtered().find(row => row.key===picked)?.key || filtered()[0]?.key || preview.plan.rows[0]?.key;
     if(key) await select(key);
   } catch(error){

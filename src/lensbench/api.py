@@ -122,9 +122,13 @@ def create_app(pair_worklist_desk=None, optical_register=None):
     @app.get('/api/plan/unmet')
     def unmet_review():
         from .reground_pairs.service import pair_worklist_unmet
-        from .reground_pairs.service import prepare_pair_worklist, propose_pair_worklist_line
-        candidates = [propose_pair_worklist_line(row, pair_worklist_desk.forecasts[key], pair_worklist_desk.prescription_edition_window.prescription_edition_frozen_at) for key, row in pair_worklist_desk.active_lens_envelopes.items()]
+        from .reground_pairs.service import prepare_pair_worklist
+        candidates = pair_worklist_desk.pair_worklist_candidates()
         return {'rows': pair_worklist_unmet(candidates, prepare_pair_worklist(candidates, pair_worklist_desk.pair_worklist_capacity(DEFAULT_BUDGET)))}
+
+    @app.get('/api/gauge-calibration')
+    def gauge_calibration():
+        return pair_worklist_desk.gauge_calibration_sheet()
 
     @app.get('/api/budget-curve')
     def curve(maximum: int = Query(30, ge=5, le=80), step: int = Query(5, ge=1, le=15)):

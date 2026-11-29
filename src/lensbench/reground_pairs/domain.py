@@ -1,4 +1,4 @@
-from ..settings import COHORTS
+from ..settings import COHORTS, EDGE_MARGIN_LINE
 
 
 
@@ -12,7 +12,7 @@ def pair_worklist_eligibility(lens_envelope, hours):
     """高折射片须成对占用夹位，边厚余量不足时整副留置。"""
     decenter, rim, diopters = lens_envelope.values
     hard_pair = lens_envelope.refractive_class == COHORTS[2]
-    if rim is not None and decenter is not None and rim - decenter / 2 < .65:
+    if rim is not None and decenter is not None and rim - decenter / 2 < EDGE_MARGIN_LINE:
         return (1, 2 if hard_pair else 1, 1), 'rim_margin_shortage', '偏心修正后边厚余量不足', 1.0
     pair = 2 if hard_pair else 1
     return (pair, pair, 2 if (diopters or 0) > 7 else 1), None, '左右片全副预留' if hard_pair else '核对镜架与边厚', 1.1 if hard_pair else 1.0

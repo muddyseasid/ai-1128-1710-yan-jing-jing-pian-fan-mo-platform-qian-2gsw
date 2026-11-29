@@ -1,6 +1,6 @@
 # 签发和排查
 
-1. `GET /api/inbox` 确认隔离原因，`GET /api/model/backcheck` 检查历史表现。
+1. `GET /api/inbox` 确认隔离原因，`GET /api/model/backcheck` 检查历史表现。`GET /api/gauge-calibration` 查看本班校正在哪些片区生效、哪些整副因校正证据不足留置。
 2. `GET /api/plan` 获取待签发计划。在候补和留置中抽查单据去向，核对 `opening = used + remaining + reserved`。
 3. 按预览内容原样提交 `budget` 和 `document`，把读到的登记 `version` 填入 `expected_version`。`operator` 填当班签发人。重新提交同一份计划返回原版本和 `replay=true`，使用旧台账请求签发另一份计划返回 409。
 4. `GET /api/releases/版本号` 读取实际落库结果。生成 CSV 可用 `docker compose exec -T app python -m lensbench.cli plan --export /tmp/plan.csv`。导出包含签发范围外的候补和留置行。

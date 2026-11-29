@@ -3,6 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .lens_envelopes.service import load_lens_envelope_packet
+from .gauge_calibration.service import load_gauge_comparison_packet, fit_gauge_sheet, correct_lens_envelope, gauge_hold_reason, gauge_shift_report
 from .prescription_locks.contracts import PrescriptionEditionWindow
 from .prescription_locks.service import trace_prescription_edition, reconstruct_lens_envelope_history
 from .optics_signature.service import describe_decentration_estimate_inputs, explain_indicators
@@ -26,8 +27,12 @@ class PairWorklistDesk:
         self.decentration_estimate_model = fit(self.lens_envelope_population.decentration_estimate_training)
         self.fitting_check_report = replay_pair_worklist(self.decentration_estimate_model, self.lens_envelope_population.fitting_check_holdout)
         self.active_lens_envelopes = {row.key: row for row in self.lens_envelope_population.active_lens_envelopes}
-        self.decentration_estimates = {key: estimate_lens_envelope(self.decentration_estimate_model, lens_envelope, attribution=True) for key, lens_envelope in self.active_lens_envelopes.items()}
-        self.forecasts = {key: review_decentration_estimate(self.active_lens_envelopes[key], decentration_estimate, self.fitting_check_report)
+        self.gauge_intake = load_gauge_comparison_packet(records)
+        self.gauge_sheet = fit_gauge_sheet(self.gauge_intake.records, self.prescription_edition_window, self.gauge_intake.retries)
+        self.gauge_adjusted = {key: correct_lens_envelope(row, self.gauge_sheet) for key, row in self.active_lens_envelopes.items()}
+        self.gauge_holds = {key: gauge_hold_reason(row, self.gauge_adjusted[key], self.gauge_sheet) for key, row in self.active_lens_envelopes.items()}
+        self.decentration_estimates = {key: estimate_lens_envelope(self.decentration_estimate_model, lens_envelope, attribution=True) for key, lens_envelope in self.gauge_adjusted.items()}
+        self.forecasts = {key: review_decentration_estimate(self.gauge_adjusted[key], decentration_estimate, self.fitting_check_report)
                           for key, decentration_estimate in self.decentration_estimates.items()}
         self.replay = lru_cache(maxsize=16)(self._replay)
 
@@ -39,9 +44,13 @@ class PairWorklistDesk:
             raise ValueError('budget_out_of_range')
         return PairWorklistCapacity(budget, CHANNEL_LIMITS, AREA_LIMIT)
 
+    def pair_worklist_candidates(self):
+        return [propose_pair_worklist_line(self.gauge_adjusted[key], self.forecasts[key], self.prescription_edition_window.prescription_edition_frozen_at,
+                                           gauge_hold=self.gauge_holds[key]) for key in self.active_lens_envelopes]
+
     def pair_worklist(self, budget=DEFAULT_BUDGET):
         pair_worklist_capacity = self.pair_worklist_capacity(budget)
-        choices = [propose_pair_worklist_line(row, self.forecasts[key], self.prescription_edition_window.prescription_edition_frozen_at) for key, row in self.active_lens_envelopes.items()]
+        choices = self.pair_worklist_candidates()
         pair_worklist = prepare_pair_worklist(choices, pair_worklist_capacity)
         audit = balance_pair_worklist(pair_worklist, pair_worklist_capacity)
         rows = []
@@ -49,9 +58,12 @@ class PairWorklistDesk:
             key = item.propose_pair_worklist_line.key
             rows.append({**item.lens_envelope_reference(), **self.forecasts[key].serialize(),
                          'revision': self.active_lens_envelopes[key].edging_revision, 'impact': self.active_lens_envelopes[key].remake_priority,
-                         'operational_evidence': pair_worklist_physical_readout(self.active_lens_envelopes[key], self.forecasts[key].chosen, item, self.decentration_estimate_model.lens_envelope_reference)})
+                         'operational_evidence': pair_worklist_physical_readout(self.gauge_adjusted[key], self.forecasts[key].chosen, item, self.decentration_estimate_model.lens_envelope_reference)})
         return {'budget': budget, 'freeze': self.prescription_edition_window.prescription_edition_frozen_at.isoformat(), 'audit': audit,
                 'model_validated': self.fitting_check_report.usable, 'rows': rows, 'districts': districts(pair_worklist)}
+
+    def gauge_calibration_sheet(self):
+        return gauge_shift_report(self.gauge_sheet, self.active_lens_envelopes, self.gauge_adjusted, self.gauge_holds, self.pair_worklist())
 
     def preview_pair_worklist(self, budget=DEFAULT_BUDGET):
         pair_worklist = self.pair_worklist(budget)
@@ -62,7 +74,8 @@ class PairWorklistDesk:
     def survey(self):
         return {'counts': self.lens_envelope_population.counts(), 'retries': self.lens_envelope_intake.lens_envelope_retries,
                 'rejected': [asdict(entry) for entry in self.lens_envelope_intake.lens_envelope_rejections],
-                'invalid_receipts': [asdict(entry) for entry in self.fitting_inspection_rejections]}
+                'invalid_receipts': [asdict(entry) for entry in self.fitting_inspection_rejections],
+                'invalid_comparisons': [asdict(entry) for entry in self.gauge_intake.rejections]}
 
     def detail(self, key):
         if key not in self.active_lens_envelopes:
@@ -70,16 +83,19 @@ class PairWorklistDesk:
             return {'key': key, 'evidence': evidence} if evidence else None
         row = self.active_lens_envelopes[key]
         measurements = {label: value for (_, label, *_), value in zip(SIGNALS, row.values, strict=True)}
+        gauge_area = self.gauge_sheet.area_row(row.bench_section)
+        gauge = {'bias': round(self.gauge_sheet.bias_for(row.bench_section), 4), 'proven': self.gauge_sheet.proven(row.bench_section),
+                 'support': gauge_area.support if gauge_area else 0, 'raw_decenter': row.values[0],
+                 'corrected_decenter': self.gauge_adjusted[key].values[0], 'hold': self.gauge_holds[key]}
         return {'key': key, 'area': row.bench_section, 'cohort': row.refractive_class, 'due_at': row.rack_deadline.isoformat(),
                 'evidence': trace_prescription_edition(self.lens_envelope_population, key), 'measurements': measurements,
-                'indicators': explain_indicators(self.decentration_estimate_model.lens_envelope_reference, row),
+                'indicators': explain_indicators(self.decentration_estimate_model.lens_envelope_reference, self.gauge_adjusted[key]),
+                'gauge': gauge,
                 'estimator': self.decentration_estimates[key].display(), 'review': self.forecasts[key].serialize()}
 
     def pair_worklist_channel_audit(self):
         from .optical_balance.service import operations_readout
-        from .reground_pairs.service import prepare_pair_worklist, propose_pair_worklist_line
-        choices = [propose_pair_worklist_line(row, self.forecasts[key], self.prescription_edition_window.prescription_edition_frozen_at) for key, row in self.active_lens_envelopes.items()]
-        sheet = prepare_pair_worklist(choices, self.pair_worklist_capacity(DEFAULT_BUDGET))
+        sheet = prepare_pair_worklist(self.pair_worklist_candidates(), self.pair_worklist_capacity(DEFAULT_BUDGET))
         fitting_inspection_outcomes = {key: decentration_estimate.value for key, decentration_estimate in self.decentration_estimates.items()}
         return operations_readout(sheet, fitting_inspection_outcomes)
 
@@ -88,7 +104,7 @@ class PairWorklistDesk:
 
     def decentration_estimate_stability(self, key):
         from .decenter_boost.service import decentration_estimate_sensitivity
-        lens_envelope = self.active_lens_envelopes.get(key)
+        lens_envelope = self.gauge_adjusted.get(key)
         return decentration_estimate_sensitivity(self.decentration_estimate_model, lens_envelope) if lens_envelope else None
 
     def stamps(self, key):
@@ -103,5 +119,4 @@ class PairWorklistDesk:
 
     def alternatives(self, before, after):
         from .reground_pairs.service import scenario
-        pair_worklist_candidates = [propose_pair_worklist_line(row, self.forecasts[key], self.prescription_edition_window.prescription_edition_frozen_at) for key, row in self.active_lens_envelopes.items()]
-        return scenario(pair_worklist_candidates, self.pair_worklist_capacity(before), self.pair_worklist_capacity(after))
+        return scenario(self.pair_worklist_candidates(), self.pair_worklist_capacity(before), self.pair_worklist_capacity(after))

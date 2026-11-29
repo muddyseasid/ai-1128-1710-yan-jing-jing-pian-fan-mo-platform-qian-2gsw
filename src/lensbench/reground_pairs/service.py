@@ -6,12 +6,12 @@ from .domain import pair_worklist_eligibility, prioritize, pair_worklist_protect
 from ..settings import COHORTS, MAX_AREA_SHARES
 
 
-def propose_pair_worklist_line(lens_envelope, fitting_check, prescription_edition_frozen_at, decentration_estimate_baseline=None):
+def propose_pair_worklist_line(lens_envelope, fitting_check, prescription_edition_frozen_at, decentration_estimate_baseline=None, gauge_hold=None):
     remaining = (lens_envelope.rack_deadline - prescription_edition_frozen_at).total_seconds() / 3600
     pair_worklist_resource_units, local_hold, rule, multiplier = pair_worklist_eligibility(lens_envelope, remaining)
     pair_worklist_protective_hold = ('custody_locked' if lens_envelope.prescription_pending else 'missing_clearance' if not lens_envelope.pairing_verified
                        else 'missed_window' if remaining <= 0 else 'requires_evidence' if fitting_check.requires_review
-                       else local_hold)
+                       else gauge_hold or local_hold)
     effect = fitting_check.action_risk if decentration_estimate_baseline is None else decentration_estimate_baseline
     pair_worklist_priority = prioritize(lens_envelope, remaining, pair_worklist_resource_units, effect, multiplier)
     return PairWorklistCandidate(lens_envelope.key, lens_envelope.bench_section, lens_envelope.refractive_class, pair_worklist_resource_units, lens_envelope.clamp_units, pair_worklist_priority,

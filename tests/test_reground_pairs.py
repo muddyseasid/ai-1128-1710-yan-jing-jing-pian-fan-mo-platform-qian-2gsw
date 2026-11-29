@@ -83,7 +83,7 @@ def test_contract_cannot_reserve_more_than_exists():
 
 def test_domain_constraint_is_seen_from_plan_evidence(pair_worklist_desk):
     for entry in pair_worklist_desk.pair_worklist()['rows']:
-        row = pair_worklist_desk.active_lens_envelopes[entry['key']]
+        row = pair_worklist_desk.gauge_adjusted[entry['key']]
         hours = (row.rack_deadline - pair_worklist_desk.prescription_edition_window.prescription_edition_frozen_at).total_seconds() / 3600
         pair_worklist_resource_units, hold, rule, weight = pair_worklist_eligibility(row, hours)
         assert pair_worklist_resource_units == entry['costs']

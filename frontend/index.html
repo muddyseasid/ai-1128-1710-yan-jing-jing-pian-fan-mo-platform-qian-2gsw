@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>眼镜镜片返磨台签</title><link rel="stylesheet" href="/assets/boards.css"><link rel="stylesheet" href="/assets/drawing.css"><link rel="stylesheet" href="/assets/cards.css"><link rel="stylesheet" href="/assets/flows.css"><link rel="stylesheet" href="/assets/ledger.css"><link rel="stylesheet" href="/assets/states.css">
 <script type="module" src="/assets/workbench.js"></script></head>
-<body><main class="shell"><nav class="nav" aria-label="工作区"><span class="brand">镜片加工台</span><a href="#chart">业务分布</a><a href="#queue">待返磨包</a><a href="#evidence-section">签发记录</a><span class="nav-note">验光加工室班长</span></nav>
+<body><main class="shell"><nav class="nav" aria-label="工作区"><span class="brand">镜片加工台</span><a href="#chart">业务分布</a><a href="#queue">待返磨包</a><a href="#gauge">量具校正</a><a href="#evidence-section">签发记录</a><span class="nav-note">验光加工室班长</span></nav>
 <header class="mast"><p class="desk">验光加工室班长 / 梯度提升回归</p><h1>眼镜镜片返磨台签</h1></header>
 <section class="tools" aria-label="计划设置">
       <form id="plan-form"><label for="budget">返磨额度</label><input id="budget" name="budget" type="number" min="0" max="150" value="18" required>
@@ -22,4 +22,9 @@
       <div class="panel-head"><h2 id="queue-heading">待返磨包</h2><span id="shown"></span>
         <select id="filter" aria-label="按去向筛选"><option value="all">全部去向</option><option value="scheduled">已安排</option><option value="queued">候补</option><option value="held">留置</option></select></div>
       <div class="list-scroll"><ul id="list"></ul></div></section>
+<section class="panel gauge-panel" id="gauge" aria-labelledby="gauge-heading">
+      <div class="panel-head"><h2 id="gauge-heading">本班量具校正单</h2><small>校正值同时进入偏心回归与边厚裁决</small></div>
+      <div class="details" id="gauge-summary"></div>
+      <h3>校正生效片区</h3><ul class="gauge-list" id="gauge-areas"></ul>
+      <h3>因此留置的整副</h3><ul class="gauge-list" id="gauge-held"></ul></section>
 <footer class="footer"><span id="version"></span><span>模拟业务单据</span></footer></main></body></html>

@@ -1,4 +1,9 @@
 #list { margin: 0; padding: 0; list-style: none; }
+.gauge-list { margin: 0 0 14px; padding: 0; list-style: none; }
+.gauge-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 2px; border-bottom: 1px solid #705042; font-size: 12px; }
+.gauge-list li small { color: var(--muted); }
+.gauge-list .proven { color: var(--good); font-weight: 736; }
+.gauge-list .unproven { color: var(--warn); font-weight: 736; }
 .ticket { display: grid; grid-template-columns: minmax(96px,1fr) minmax(44px,auto) minmax(55px,auto); align-items: center; gap: 12px; text-align: left; min-height: 51px; width: 100%; padding: 9px 10px; background: transparent; border: 0; border-bottom: 1px solid #705042; }
 .ticket[aria-pressed=true], .ticket:hover { background: #5c3d2f; }
 .object { overflow: hidden; display: grid; gap: 2px; font-size: 12px; }

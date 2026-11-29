@@ -14,6 +14,7 @@
 | M6 | 工位和容量分派 | reground_pairs | `src/lensbench/reground_pairs/service.py` `src/lensbench/reground_pairs/contracts.py` | `tests/test_reground_pairs.py` |
 | M7 | 渠道会计和历史效果回放 | optical_balance | `src/lensbench/optical_balance/service.py` `src/lensbench/optical_balance/contracts.py` | `tests/test_optical_balance.py` |
 | M8 | 签发事务、重试与归档 | lens_certificate | `src/lensbench/lens_certificate/service.py` `src/lensbench/lens_certificate/contracts.py` | `tests/test_lens_certificate.py` |
+| M9 | 量具校正与片区证据合用 | gauge_calibration | `src/lensbench/gauge_calibration/service.py` `src/lensbench/gauge_calibration/contracts.py` | `tests/test_gauge_calibration.py` |
 
 ## 边界复核
 
@@ -28,6 +29,10 @@
 | TRAP-44 | 空校准桶显示假零 | `src/lensbench/fit_holdout/service.py` | `tests/test_fit_holdout.py::test_trap_44_empty_reliability_bins_have_no_fake_zero` |
 | TRAP-51 | 相同冻结窗重复拟合漂移 | `src/lensbench/decenter_boost/service.py` | `tests/test_decenter_boost.py::test_trap_51_retraining_same_frozen_window_is_reproducible` |
 | TRAP-54 | 批推理顺序影响个单结果 | `src/lensbench/decenter_boost/service.py` | `tests/test_decenter_boost.py::test_trap_54_batch_order_does_not_change_a_forecast` |
+| TRAP-57 | 比对样本泄漏回验窗污染校正 | `src/lensbench/gauge_calibration/service.py` | `tests/test_gauge_calibration.py::test_trap_fit_samples_never_leak_into_holdout_window` |
+| TRAP-58 | 空白比对读数被当成零偏差 | `src/lensbench/gauge_calibration/service.py` | `tests/test_gauge_calibration.py::test_blank_comparison_reading_is_marked_missing_not_zero` |
+| TRAP-61 | 晚到比对改写当班校正单 | `src/lensbench/gauge_calibration/service.py` | `tests/test_gauge_calibration.py::test_late_comparison_only_enters_a_new_revision` |
+| TRAP-63 | 靠校正过边厚线且证据不足被放行 | `src/lensbench/gauge_calibration/service.py` | `tests/test_gauge_calibration.py::test_calibration_dependent_pair_is_held_only_when_evidence_is_thin` |
 | TRAP-19 | 裁决顺序随输入排序变化 | `src/lensbench/reground_pairs/service.py` | `tests/test_reground_pairs.py::test_trap_19_priority_is_order_independent` |
 | TRAP-23 | 隔离窗边界被重复归档 | `src/lensbench/prescription_locks/service.py` | `tests/test_prescription_locks.py::test_trap_23_embargo_membership_is_half_open` |
 | TRAP-26 | 旧版本覆盖签发 | `src/lensbench/lens_certificate/service.py` | `tests/test_lens_certificate.py::test_trap_26_stale_version_preserves_signed_document` |
